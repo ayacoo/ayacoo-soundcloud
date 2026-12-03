@@ -78,7 +78,7 @@ class SoundcloudHelper extends AbstractOEmbedHelper
         // get preview from soundcloud
         if ($previewImageUrl === '') {
             $oEmbed = $this->getOEmbedData($this->getOnlineMediaId($file));
-            $previewImageUrl = $oEmbed['thumbnail_url'];
+            $previewImageUrl = (string)($oEmbed['thumbnail_url'] ?? '');
         }
 
         $audioId = $this->getOnlineMediaId($file);
