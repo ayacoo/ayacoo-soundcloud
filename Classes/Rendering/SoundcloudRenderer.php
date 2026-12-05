@@ -103,7 +103,7 @@ class SoundcloudRenderer implements FileRendererInterface
             );
             $extSettings = $extbaseFrameworkConfiguration['plugin.']['tx_ayacoosoundcloud.']['settings.'] ?? null;
             if (is_array($extSettings)) {
-                $privacy = (bool)$extSettings['privacy'] ?? false;
+                $privacy = (bool)($extSettings['privacy'] ?? false);
             }
             return $privacy;
         } catch (InvalidConfigurationTypeException) {

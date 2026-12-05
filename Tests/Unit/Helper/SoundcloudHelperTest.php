@@ -205,7 +205,6 @@ final class SoundcloudHelperTest extends UnitTestCase
     {
         $reflectionCalendar = new \ReflectionClass($this->subject);
         $method = $reflectionCalendar->getMethod($methodName);
-        $method->setAccessible(true);
         return $method->invokeArgs($this->subject, $params);
     }
 

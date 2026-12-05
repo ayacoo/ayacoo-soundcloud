@@ -61,7 +61,6 @@ final class FileRepositoryTest extends UnitTestCase
     {
         $reflection = new \ReflectionClass($this->subject);
         $method = $reflection->getMethod($methodName);
-        $method->setAccessible(true);
         return $method->invokeArgs($this->subject, $params);
     }
 }
