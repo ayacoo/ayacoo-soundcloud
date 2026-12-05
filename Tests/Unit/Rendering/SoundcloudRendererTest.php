@@ -206,7 +206,6 @@ final class SoundcloudRendererTest extends UnitTestCase
     ): mixed {
         $reflectionCalendar = new \ReflectionClass($subject);
         $method = $reflectionCalendar->getMethod($methodName);
-        $method->setAccessible(true);
         return $method->invokeArgs($subject, $params);
     }
 }
