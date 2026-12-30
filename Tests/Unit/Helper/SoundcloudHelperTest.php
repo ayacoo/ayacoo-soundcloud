@@ -215,6 +215,57 @@ final class SoundcloudHelperTest extends UnitTestCase
         self::assertSame($expected, $result);
     }
 
+    /**
+     * @test
+     * @dataProvider isAllowedPreviewImageUrlDataProvider
+     */
+    public function isAllowedPreviewImageUrlOnlyAcceptsSoundcloudHosts(string $url, bool $expected): void
+    {
+        $result = $this->buildReflectionForProtectedFunction('isAllowedPreviewImageUrl', [$url]);
+
+        self::assertSame($expected, $result);
+    }
+
+    public static function isAllowedPreviewImageUrlDataProvider(): array
+    {
+        return [
+            'SoundCloud CDN' => ['https://i1.sndcdn.com/artworks-000067273316-smsiqx-t500x500.jpg', true],
+            'SoundCloud placeholder' => ['https://soundcloud.com/images/fb_placeholder.png', true],
+            'Empty' => ['', false],
+            'Absolute local path' => ['/etc/passwd', false],
+            'Relative local path' => ['../config/system/settings.php', false],
+            'File scheme' => ['file:///etc/passwd', false],
+            'PHP stream wrapper' => ['php://filter/resource=/etc/passwd', false],
+            'Internal address' => ['http://169.254.169.254/latest/meta-data/', false],
+            'Unencrypted' => ['http://i1.sndcdn.com/image.jpg', false],
+            'Foreign host' => ['https://example.com/i1.sndcdn.com/image.jpg', false],
+            'Lookalike host' => ['https://evilsndcdn.com/image.jpg', false],
+            'Host as prefix' => ['https://sndcdn.com.example.com/image.jpg', false],
+            'Host as user info' => ['https://i1.sndcdn.com@example.com/image.jpg', false],
+            'Foreign port' => ['https://i1.sndcdn.com:8080/image.jpg', false],
+            'Trailing newline' => ["https://i1.sndcdn.com/image.jpg\n", false],
+        ];
+    }
+
+    /**
+     * @test
+     */
+    public function getPreviewImageDoesNotReadLocalFiles(): void
+    {
+        $fileResourceMock = $this->createMock(File::class);
+        $fileResourceMock->method('getProperties')->willReturn(['soundcloud_thumbnail_url' => __FILE__]);
+
+        $soundcloudHelperMock = $this->getMockBuilder(SoundcloudHelper::class)
+            ->setConstructorArgs(['soundcloud'])
+            ->onlyMethods(['getOEmbedData', 'getOnlineMediaId', 'getTempFolderPath'])
+            ->getMock();
+        $soundcloudHelperMock->method('getOnlineMediaId')->willReturn('user/song');
+        $soundcloudHelperMock->method('getOEmbedData')->willReturn(null);
+        $soundcloudHelperMock->method('getTempFolderPath')->willReturn(sys_get_temp_dir() . '/');
+
+        self::assertSame('', $soundcloudHelperMock->getPreviewImage($fileResourceMock));
+    }
+
     private function buildReflectionForProtectedFunction(string $methodName, array $params)
     {
         $reflectionCalendar = new \ReflectionClass($this->subject);
