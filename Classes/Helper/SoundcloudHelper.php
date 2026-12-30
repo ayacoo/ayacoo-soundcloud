@@ -17,6 +17,11 @@ class SoundcloudHelper extends AbstractOEmbedHelper
 {
     private const SOUNDCLOUD_URL = 'https://soundcloud.com/';
 
+    /**
+     * Preview images are only fetched via HTTPS from SoundCloud and its CDN
+     */
+    private const PREVIEW_IMAGE_URL_PATTERN = '%^https://(?:[a-z0-9-]+\.)*(?:soundcloud|sndcdn)\.com/[^\s\\\\]*$%D';
+
     protected function getOEmbedUrl($mediaId, $format = 'json')
     {
         return trim(sprintf(
@@ -75,8 +80,9 @@ class SoundcloudHelper extends AbstractOEmbedHelper
         $properties = $file->getProperties();
         $previewImageUrl = trim($properties['soundcloud_thumbnail_url'] ?? '');
 
-        // get preview from soundcloud
-        if ($previewImageUrl === '') {
+        // Never pass foreign URLs or local paths from the metadata to GeneralUtility::getUrl(),
+        // get preview from soundcloud instead.
+        if (!$this->isAllowedPreviewImageUrl($previewImageUrl)) {
             $oEmbed = $this->getOEmbedData($this->getOnlineMediaId($file));
             $previewImageUrl = (string)($oEmbed['thumbnail_url'] ?? '');
         }
@@ -84,7 +90,7 @@ class SoundcloudHelper extends AbstractOEmbedHelper
         $audioId = $this->getOnlineMediaId($file);
         $temporaryFileName = $this->getTempFolderPath() . 'soundcloud_' . md5($audioId) . '.jpg';
 
-        if ($previewImageUrl !== '') {
+        if ($this->isAllowedPreviewImageUrl($previewImageUrl)) {
             $previewImage = GeneralUtility::getUrl($previewImageUrl);
             file_put_contents($temporaryFileName, $previewImage);
             GeneralUtility::fixPermissions($temporaryFileName);
@@ -120,6 +126,11 @@ class SoundcloudHelper extends AbstractOEmbedHelper
         }
 
         return $metaData;
+    }
+
+    protected function isAllowedPreviewImageUrl(string $url): bool
+    {
+        return preg_match(self::PREVIEW_IMAGE_URL_PATTERN, $url) === 1;
     }
 
     protected function handleSoundcloudTitle(string $title): string
