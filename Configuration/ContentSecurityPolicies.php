@@ -23,7 +23,6 @@ $mutationCollection = new MutationCollection(
     new Mutation(
         MutationMode::Extend,
         Directive::FrameSrc,
-        SourceScheme::data,
         new UriValue('*.soundcloud.com'),
     ),
 );
