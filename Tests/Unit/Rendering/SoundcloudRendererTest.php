@@ -199,6 +199,71 @@ final class SoundcloudRendererTest extends UnitTestCase
         self::assertSame($expected, $result);
     }
 
+    #[Test]
+    #[DataProvider('sanitizeSoundcloudHtmlDataProvider')]
+    public function sanitizeSoundcloudHtmlOnlyKeepsSoundcloudIframes(string $html, bool $isAllowed): void
+    {
+        $result = $this->buildReflectionForProtectedFunction('sanitizeSoundcloudHtml', [$html], $this->subject);
+
+        self::assertSame($isAllowed ? $html : '', $result);
+    }
+
+    public static function sanitizeSoundcloudHtmlDataProvider(): array
+    {
+        $src = 'src="https://w.soundcloud.com/player/?visual=true&url=https%3A%2F%2Fapi.soundcloud.com%2Ftracks%2F293"';
+        return [
+            'oEmbed response' => [
+                '<iframe width="100%" height="400" scrolling="no" frameborder="no" allow="autoplay; encrypted-media" '
+                . $src . '></iframe>',
+                true,
+            ],
+            'Empty' => ['', true],
+            'Script tag' => ['<script>alert(1)</script>', false],
+            'Script after iframe' => ['<iframe ' . $src . '></iframe><script>alert(1)</script>', false],
+            'Script inside iframe' => ['<iframe ' . $src . '><script>alert(1)</script></iframe>', false],
+            'Event handler' => ['<iframe ' . $src . ' onload="alert(1)"></iframe>', false],
+            'Event handler without space' => ['<iframe ' . $src . 'onload="alert(1)"></iframe>', false],
+            'Event handler separated by slash' => ['<iframe/onload="alert(1)" ' . $src . '></iframe>', false],
+            'srcdoc' => ['<iframe ' . $src . ' srcdoc="&lt;script&gt;alert(1)&lt;/script&gt;"></iframe>', false],
+            'JavaScript URL' => ['<iframe src="javascript:alert(1)"></iframe>', false],
+            'Foreign host' => ['<iframe src="https://example.com/soundcloud.com/"></iframe>', false],
+            'Lookalike host' => ['<iframe src="https://evilsoundcloud.com/"></iframe>', false],
+            'Host as prefix' => ['<iframe src="https://soundcloud.com.example.com/"></iframe>', false],
+            'Host as user info' => ['<iframe src="https://soundcloud.com@example.com/"></iframe>', false],
+            'Quote breakout via privacy replacement in title' => [
+                '<iframe title="x src=" width="1 onload=alert(1) y" ' . $src . '></iframe>',
+                false,
+            ],
+            'Whitespace in src' => ['<iframe src="https://soundcloud.com/? src=x"></iframe>', false],
+            'Second foreign src' => ['<iframe src="https://example.com/" ' . $src . '></iframe>', false],
+        ];
+    }
+
+    #[Test]
+    public function renderWithPrivacyOnlyReplacesSrcAttribute(): void
+    {
+        $fileResourceMock = $this->createMock(File::class);
+        $fileResourceMock->method('getProperty')->with('soundcloud_html')->willReturn(
+            '<iframe title="src onload" src="https://w.soundcloud.com/player/?a=src"></iframe>'
+        );
+
+        $eventDispatcherMock = $this->createMock(EventDispatcherInterface::class);
+        $eventDispatcherMock->method('dispatch')->willReturnArgument(0);
+
+        $configurationManagerMock = $this->createMock(ConfigurationManager::class);
+        $configurationManagerMock->method('getConfiguration')->willReturn(
+            ['plugin.' => ['tx_ayacoosoundcloud.' => ['settings.' => ['privacy' => '1']]]]
+        );
+
+        $subject = new SoundcloudRenderer($eventDispatcherMock, $configurationManagerMock);
+
+        self::assertSame(
+            '<iframe title="src onload" data-name="iframe-soundcloud"'
+            . ' data-src="https://w.soundcloud.com/player/?a=src"></iframe>',
+            $subject->render($fileResourceMock, 100, 100)
+        );
+    }
+
     protected function buildReflectionForProtectedFunction(
         string $methodName,
         array $params,

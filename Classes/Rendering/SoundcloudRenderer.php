@@ -22,6 +22,16 @@ use TYPO3\CMS\Extbase\Configuration\Exception\NoServerRequestGivenException;
  */
 class SoundcloudRenderer implements FileRendererInterface
 {
+    /**
+     * Matches exactly one iframe from SoundCloud with harmless attributes, as delivered by the oEmbed API.
+     * No attribute value can contain ' src=', the privacy replacement in render() relies on that.
+     */
+    private const SOUNDCLOUD_IFRAME_PATTERN = '%^<iframe(?:'
+        . '\s+src="https://(?:[a-z0-9-]+\.)*soundcloud\.com(?:[/?][^\s"<>]*)?"'
+        . '|\s+(?:width|height|scrolling|frameborder|allow|allowfullscreen|loading|title)="[^"<>=]*"'
+        . '|\s+allowfullscreen(?=[\s/>])'
+        . ')*\s*(?:/>|>\s*</iframe>)$%iD';
+
     public function __construct(
         private readonly EventDispatcherInterface $eventDispatcher,
         private readonly ConfigurationManager $configurationManager
@@ -61,15 +71,25 @@ class SoundcloudRenderer implements FileRendererInterface
 
     public function render(FileInterface $file, $width, $height, array $options = [])
     {
-        $output = $file->getProperty('soundcloud_html') ?? '';
+        $output = $this->sanitizeSoundcloudHtml((string)($file->getProperty('soundcloud_html') ?? ''));
         if ($this->getPrivacySetting()) {
-            $output = str_replace('src', 'data-name="iframe-soundcloud" data-src', $output);
+            $output = (string)preg_replace('/\ssrc=/i', ' data-name="iframe-soundcloud" data-src=', $output);
         }
 
         $modifySoundcloudOutputEvent = $this->eventDispatcher->dispatch(
             new ModifySoundcloudOutputEvent($output)
         );
         return $modifySoundcloudOutputEvent->getOutput();
+    }
+
+    /**
+     * The metadata field can be written via DataHandler, "readOnly" in TCA only affects the form.
+     * Everything that is not a plain SoundCloud iframe is therefore dropped instead of being rendered.
+     */
+    protected function sanitizeSoundcloudHtml(string $html): string
+    {
+        $html = trim($html);
+        return preg_match(self::SOUNDCLOUD_IFRAME_PATTERN, $html) === 1 ? $html : '';
     }
 
     /**
