@@ -18,6 +18,7 @@
 		"typo3/cms-core": "^14.3"
 	},
 	"require-dev": {
+		"ayacoo/video-validator": "^5.0",
 		"friendsofphp/php-cs-fixer": "^3.91",
 		"helmich/typo3-typoscript-lint": "^3.3",
 		"phpstan/extension-installer": "^1.4",
@@ -30,6 +31,9 @@
 		"symfony/translation": "^7.0",
 		"typo3/coding-standards": "^0.5.5",
 		"typo3/testing-framework": "^9.3"
+	},
+	"suggest": {
+		"ayacoo/video-validator": "Checks whether SoundCloud tracks are still online"
 	},
 	"autoload": {
 		"psr-4": {
