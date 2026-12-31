@@ -6,6 +6,7 @@ namespace Ayacoo\AyacooSoundcloud\Controller;
 
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
+use TYPO3\CMS\Core\Authentication\BackendUserAuthentication;
 use TYPO3\CMS\Core\Core\Environment;
 use TYPO3\CMS\Core\Http\JsonResponse;
 use TYPO3\CMS\Core\Resource\Exception\FileDoesNotExistException;
@@ -30,9 +31,13 @@ class OnlineMediaUpdateController
         }
 
         $parsedBody = $request->getParsedBody();
-        $uid = $parsedBody['uid'];
+        $uid = (int)($parsedBody['uid'] ?? 0);
         $resourceFactory = GeneralUtility::makeInstance(ResourceFactory::class);
         $file = $resourceFactory->getFileObject($uid);
+
+        if ($file->getExtension() !== 'soundcloud' || !$this->isAllowedToEditMetadata($file)) {
+            return new JsonResponse(['You are not allowed to update this file'], 403);
+        }
 
         $onlineMediaViewHelper = GeneralUtility::makeInstance(OnlineMediaHelperRegistry::class)
             ->getOnlineMediaHelper($file);
@@ -43,12 +48,26 @@ class OnlineMediaUpdateController
         if (file_exists($temporaryFileName)) {
             unlink($temporaryFileName);
         }
-        $previewPath = $onlineMediaViewHelper->getPreviewImage($file);
+        $onlineMediaViewHelper->getPreviewImage($file);
 
         $this->updateMetaData($file, $onlineMediaViewHelper->getMetaData($file));
         $this->removeProcessedFiles($file);
 
-        return new JsonResponse(['path' => $previewPath]);
+        return new JsonResponse(['success' => true]);
+    }
+
+    /**
+     * Same conditions as for editing the metadata in the file list
+     */
+    protected function isAllowedToEditMetadata(File $file): bool
+    {
+        return $file->checkActionPermission('editMeta')
+            && $this->getBackendUser()->check('tables_modify', 'sys_file_metadata');
+    }
+
+    protected function getBackendUser(): BackendUserAuthentication
+    {
+        return $GLOBALS['BE_USER'];
     }
 
     protected function getTempFolderPath(): string

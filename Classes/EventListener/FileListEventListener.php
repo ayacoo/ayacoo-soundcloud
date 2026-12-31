@@ -39,6 +39,14 @@ final class FileListEventListener
                 return;
             }
 
+            // Same conditions as in OnlineMediaUpdateController
+            if (
+                !$fileOrFolderObject->checkActionPermission('editMeta')
+                || !$GLOBALS['BE_USER']->check('tables_modify', 'sys_file_metadata')
+            ) {
+                return;
+            }
+
             $actionItems['soundcloud'] = '<a href="#" class="btn btn-default t3js-filelist-ayacoosoundcloud" '
                 . 'data-filename="' . htmlspecialchars($fileOrFolderObject->getName())
                 . '" data-file-uid="' . $fileProperties['uid']
