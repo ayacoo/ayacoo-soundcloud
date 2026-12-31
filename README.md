@@ -35,6 +35,20 @@ data-src instead of src. If you need more options to influence the HTML, you can
 
 For the output, the HTML is used directly from [Soundcloud][4].
 
+#### Tracks that cannot be embedded
+
+SoundCloud only returns oEmbed data for tracks that may be embedded. If the
+artist has disabled embedding, or the track is private or deleted, the URL is
+rejected in the backend and no file is created. The same applies if SoundCloud
+is temporarily unavailable.
+
+If the author does not allow embedding, the backend shows a corresponding message
+instead of "Unknown/not allowed URL". The text can be changed via the label
+`error.embedding_not_allowed` in `Resources/Private/Language/locallang.xlf`.
+
+The command `soundcloud:updateMetadata` reports existing files for which
+SoundCloud returns no data as skipped.
+
 #### SQL changes
 
 In order not to have to access the oEmbed interface permanently, three fields are

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2">
+  <file source-language="en" target-language="de" datatype="plaintext" original="EXT:ayacoo_soundcloud/Resources/Private/Language/locallang.xlf" product-name="ayacoo_soundcloud">
+    <body>
+      <trans-unit id="error.embedding_not_allowed">
+        <source>This SoundCloud track cannot be embedded because of the author's settings.</source>
+        <target>Dieser SoundCloud-Track darf aufgrund der Einstellungen des Autors nicht eingebettet werden.</target>
+      </trans-unit>
+    </body>
+  </file>
+</xliff>
