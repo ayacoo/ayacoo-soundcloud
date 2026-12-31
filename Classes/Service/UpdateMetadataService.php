@@ -49,6 +49,11 @@ class UpdateMetadataService
                 $this->metadataRepository->update($file->getUid(), $newMetaData);
                 $this->handlePreviewImage($soundcloudHelper, $file);
                 $io->success($file->getProperty('title') . '(UID: ' . $file->getUid() . ') was processed');
+            } else {
+                $io->warning(
+                    $file->getIdentifier() . ' (UID: ' . $file->getUid() . ') was skipped: SoundCloud returned no data.'
+                    . ' The track may be private, deleted or not embeddable.'
+                );
             }
         }
     }

@@ -9,3 +9,4 @@ services:
     exclude:
       - '../Classes/Domain/Model/*'
       - '../Classes/Helper/*'
+      - '../Classes/Crawler/*'

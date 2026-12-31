@@ -5,15 +5,25 @@ declare(strict_types=1);
 namespace Ayacoo\AyacooSoundcloud\Tests\Unit\Helper;
 
 use Ayacoo\AyacooSoundcloud\Helper\SoundcloudHelper;
+use Ayacoo\AyacooSoundcloud\Service\EmbeddingRestrictionRegistry;
+use GuzzleHttp\Exception\ConnectException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
+use TYPO3\CMS\Core\Http\Request;
+use TYPO3\CMS\Core\Http\RequestFactory;
+use TYPO3\CMS\Core\Http\Response;
+use TYPO3\CMS\Core\Http\StreamFactory;
 use TYPO3\CMS\Core\Resource\File;
+use TYPO3\CMS\Core\Resource\Folder;
 use TYPO3\CMS\Core\Resource\OnlineMedia\Helpers\AbstractOEmbedHelper;
+use TYPO3\CMS\Core\Utility\GeneralUtility;
 use TYPO3\TestingFramework\Core\Unit\UnitTestCase;
 
 final class SoundcloudHelperTest extends UnitTestCase
 {
     private const SOUNDCLOUD_URL = 'https://soundcloud.com/';
+
+    protected bool $resetSingletonInstances = true;
 
     private SoundcloudHelper $subject;
 
@@ -176,6 +186,102 @@ final class SoundcloudHelperTest extends UnitTestCase
 
         $result = $soundcloudHelperMock->getMetaData($fileResourceMock);
         self::assertSame([], $result);
+    }
+
+    #[Test]
+    #[DataProvider('getOEmbedDataDataProvider')]
+    public function getOEmbedDataDetectsEmbeddingRestriction(
+        int $statusCode,
+        string $body,
+        ?array $expectedData,
+        bool $expectedRestriction
+    ): void {
+        $requestFactoryMock = $this->createMock(RequestFactory::class);
+        $requestFactoryMock->expects(self::once())
+            ->method('request')
+            ->willReturn(new Response((new StreamFactory())->createStream($body), $statusCode));
+        GeneralUtility::addInstance(RequestFactory::class, $requestFactoryMock);
+
+        self::assertSame($expectedData, $this->buildReflectionForProtectedFunction('getOEmbedData', ['user/song']));
+        self::assertSame(
+            $expectedRestriction,
+            GeneralUtility::makeInstance(EmbeddingRestrictionRegistry::class)->isRestricted()
+        );
+    }
+
+    public static function getOEmbedDataDataProvider(): array
+    {
+        return [
+            'Embeddable track' => [200, '{"title":"Song"}', ['title' => 'Song'], false],
+            'Invalid JSON' => [200, '<html></html>', null, false],
+            'Embedding not allowed' => [403, '', null, true],
+            'Unknown track' => [404, '', null, false],
+            'SoundCloud error' => [503, '', null, false],
+        ];
+    }
+
+    #[Test]
+    public function getOEmbedDataReturnsNullIfSoundcloudIsNotReachable(): void
+    {
+        $requestFactoryMock = $this->createMock(RequestFactory::class);
+        $requestFactoryMock->method('request')->willThrowException(
+            new ConnectException('Connection failed', new Request('https://soundcloud.com/oembed'))
+        );
+        GeneralUtility::addInstance(RequestFactory::class, $requestFactoryMock);
+
+        self::assertNull($this->buildReflectionForProtectedFunction('getOEmbedData', ['user/song']));
+        self::assertFalse(GeneralUtility::makeInstance(EmbeddingRestrictionRegistry::class)->isRestricted());
+    }
+
+    #[Test]
+    public function transformUrlToFileWithoutOEmbedDataCreatesNoFile(): void
+    {
+        $soundcloudHelperMock = $this->getMockBuilder(SoundcloudHelper::class)
+            ->setConstructorArgs(['soundcloud'])
+            ->onlyMethods(['getOEmbedData', 'findExistingFileByOnlineMediaId', 'createNewFile'])
+            ->getMock();
+        $soundcloudHelperMock->method('findExistingFileByOnlineMediaId')->willReturn(null);
+        $soundcloudHelperMock->method('getOEmbedData')->willReturn(null);
+        $soundcloudHelperMock->expects(self::never())->method('createNewFile');
+
+        $result = $soundcloudHelperMock->transformUrlToFile(
+            'https://soundcloud.com/user/not-embeddable',
+            $this->createMock(Folder::class)
+        );
+
+        self::assertNull($result);
+    }
+
+    #[Test]
+    #[DataProvider('transformUrlToFileDataProvider')]
+    public function transformUrlToFileWithOEmbedDataCreatesFile(array $oEmbedData, string $expectedFileName): void
+    {
+        $folderMock = $this->createMock(Folder::class);
+        $fileMock = $this->createMock(File::class);
+
+        $soundcloudHelperMock = $this->getMockBuilder(SoundcloudHelper::class)
+            ->setConstructorArgs(['soundcloud'])
+            ->onlyMethods(['getOEmbedData', 'findExistingFileByOnlineMediaId', 'createNewFile'])
+            ->getMock();
+        $soundcloudHelperMock->method('findExistingFileByOnlineMediaId')->willReturn(null);
+        $soundcloudHelperMock->method('getOEmbedData')->willReturn($oEmbedData);
+        $soundcloudHelperMock->expects(self::once())
+            ->method('createNewFile')
+            ->with($folderMock, $expectedFileName, 'user/song')
+            ->willReturn($fileMock);
+
+        self::assertSame(
+            $fileMock,
+            $soundcloudHelperMock->transformUrlToFile('https://soundcloud.com/user/song', $folderMock)
+        );
+    }
+
+    public static function transformUrlToFileDataProvider(): array
+    {
+        return [
+            'Title is used as file name' => [['title' => 'Song by User'], 'Song by User.soundcloud'],
+            'Media id is used without title' => [['title' => ''], 'user/song.soundcloud'],
+        ];
     }
 
     #[Test]

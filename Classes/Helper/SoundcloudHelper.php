@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Ayacoo\AyacooSoundcloud\Helper;
 
+use Ayacoo\AyacooSoundcloud\Service\EmbeddingRestrictionRegistry;
+use GuzzleHttp\Exception\TransferException;
+use TYPO3\CMS\Core\Http\RequestFactory;
 use TYPO3\CMS\Core\Resource\Exception\OnlineMediaAlreadyExistsException;
 use TYPO3\CMS\Core\Resource\File;
 use TYPO3\CMS\Core\Resource\Folder;
@@ -30,6 +33,48 @@ class SoundcloudHelper extends AbstractOEmbedHelper
         ));
     }
 
+    /**
+     * Get OEmbed data
+     *
+     * We override the abstract function, because it does not tell us why SoundCloud provides no data:
+     * status code 403 means that the author does not allow the track to be embedded
+     *
+     * @param string $mediaId
+     * @return array|null
+     */
+    protected function getOEmbedData($mediaId)
+    {
+        try {
+            $response = GeneralUtility::makeInstance(RequestFactory::class)->request(
+                $this->getOEmbedUrl($mediaId),
+                'GET',
+                ['http_errors' => false]
+            );
+        } catch (TransferException) {
+            return null;
+        }
+
+        if ($response->getStatusCode() === 403) {
+            GeneralUtility::makeInstance(EmbeddingRestrictionRegistry::class)->markAsRestricted();
+        }
+        if ($response->getStatusCode() !== 200) {
+            return null;
+        }
+
+        $oEmbed = json_decode((string)$response->getBody(), true);
+        return is_array($oEmbed) ? $oEmbed : null;
+    }
+
+    /**
+     * Transform url to File
+     *
+     * We do not use transformMediaIdToFile() so that we can integrate our own handling for the title field
+     * and for tracks without oEmbed data
+     *
+     * @param string $url
+     * @return File|null null if the url is invalid or SoundCloud does not provide oEmbed data for the track
+     * @throws OnlineMediaAlreadyExistsException
+     */
     public function transformUrlToFile($url, Folder $targetFolder)
     {
         $audioId = $this->getAudioId($url);
@@ -37,34 +82,24 @@ class SoundcloudHelper extends AbstractOEmbedHelper
             return null;
         }
 
-        return $this->transformMediaIdToFile($audioId, $targetFolder, $this->extension);
-    }
-
-    /**
-     * Transform mediaId to File
-     *
-     * We override the abstract function so that we can integrate our own handling for the title field
-     *
-     * @param string $mediaId
-     * @param string $fileExtension
-     * @return File
-     * @throws OnlineMediaAlreadyExistsException
-     */
-    protected function transformMediaIdToFile($mediaId, Folder $targetFolder, $fileExtension)
-    {
-        $file = $this->findExistingFileByOnlineMediaId($mediaId, $targetFolder, $fileExtension);
+        $file = $this->findExistingFileByOnlineMediaId($audioId, $targetFolder, $this->extension);
         if ($file !== null) {
             throw new OnlineMediaAlreadyExistsException($file, 1695236851);
         }
 
+        // Without oEmbed data (e.g. embedding disabled, track private or deleted) the file could never be rendered
+        $oEmbed = $this->getOEmbedData($audioId);
+        if ($oEmbed === null) {
+            return null;
+        }
+
         // no existing file create new
-        $fileName = $mediaId . '.' . $fileExtension;
-        $oEmbed = $this->getOEmbedData($mediaId);
+        $fileName = $audioId . '.' . $this->extension;
         $title = $this->handleSoundcloudTitle($oEmbed['title'] ?? '');
         if ($title !== '' && $title !== '0') {
-            $fileName = $title . '.' . $fileExtension;
+            $fileName = $title . '.' . $this->extension;
         }
-        return $this->createNewFile($targetFolder, $fileName, $mediaId);
+        return $this->createNewFile($targetFolder, $fileName, $audioId);
     }
 
     public function getPublicUrl(File $file, $relativeToCurrentScript = false)
